@@ -38,7 +38,8 @@ def extract_rootfs(update):
         return
     if not update or not os.path.exists(update):
         die('Firmware file *.update not found.\n'
-            'Put CRF1100_vX.XX.update into the emulator folder (or next to it), or pass its path.')
+            'Download it from https://powersports.honda.com/africatwin/update/index.html\n'
+            'and put CRF1100_vX.XX.update into the emulator folder (or next to it), or pass its path.')
     os.makedirs(FW_DIR, exist_ok=True)
     print('Extracting the root filesystem from', os.path.basename(update), '(one time, ~2 GB)...')
     z = zipfile.ZipFile(update)

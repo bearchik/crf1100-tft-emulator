@@ -9,7 +9,8 @@ The real firmware (Linux + Qt 5.9 on an ST STA1295 / Cortex-A7) boots inside a Q
 machine. A small Python program plays the role of the bike's I/O controller, so the dashboard shows
 speed, rpm, gear, fuel, temperatures, riding modes and so on, and reacts to the switches.
 
-> **The firmware is not included.** You need your own `CRF1100_vX.XX.update` file (tested with v3.10).
+> **The firmware is not included.** Download the official `CRF1100_vX.XX.update` file from Honda:
+> https://powersports.honda.com/africatwin/update/index.html (tested with v3.10).
 
 ## Requirements
 
@@ -19,13 +20,14 @@ speed, rpm, gear, fuel, temperatures, riding modes and so on, and reacts to the 
     The default install path `C:\Program Files\qemu` is detected automatically, or set the `QEMU` environment variable.
   - Linux: `sudo apt install qemu-system-arm`
   - macOS: `brew install qemu`
-- The firmware file `CRF1100_vX.XX.update`
+- The firmware file `CRF1100_vX.XX.update`, from Honda's official update page: https://powersports.honda.com/africatwin/update/index.html
 - About 2.5 GB of free disk space and a CPU with 4 or more cores
 
 ## Quick start
 
 1. Download or clone this repository.
-2. Put `CRF1100_v3.10.update` into the repository folder or its parent folder.
+2. Download `CRF1100_v3.10.update` from https://powersports.honda.com/africatwin/update/index.html
+   and put it into the repository folder or its parent folder.
 3. Run it:
    - Windows: double-click `start.bat`, or run `start.bat demo` for animated speed, rpm and gear.
    - Any OS: `python3 crf1100.py [path/to/CRF1100_v3.10.update] [--demo] [--zoom 2]`
