@@ -95,6 +95,75 @@ def port_busy(p):
         s.close()
 
 
+PID_FILE = os.path.join(LOG_DIR, 'running.pids')
+_job = None
+
+
+def kill_with_parent(proc):
+    """Windows: put proc into a job object that is killed when this launcher exits
+    in any way (window closed, console closed, crash), so no orphans keep the ports."""
+    global _job
+    if os.name != 'nt':
+        return
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    k32.CreateJobObjectW.restype = wintypes.HANDLE
+    k32.OpenProcess.restype = wintypes.HANDLE
+    if _job is None:
+        class IO(ctypes.Structure):
+            _fields_ = [(n, ctypes.c_ulonglong) for n in
+                        ('r', 'w', 'o', 'rt', 'wt', 'ot')]
+
+        class Basic(ctypes.Structure):
+            _fields_ = [('PerProcessUserTimeLimit', ctypes.c_longlong),
+                        ('PerJobUserTimeLimit', ctypes.c_longlong),
+                        ('LimitFlags', wintypes.DWORD),
+                        ('MinimumWorkingSetSize', ctypes.c_size_t),
+                        ('MaximumWorkingSetSize', ctypes.c_size_t),
+                        ('ActiveProcessLimit', wintypes.DWORD),
+                        ('Affinity', ctypes.c_size_t),
+                        ('PriorityClass', wintypes.DWORD),
+                        ('SchedulingClass', wintypes.DWORD)]
+
+        class Ext(ctypes.Structure):
+            _fields_ = [('Basic', Basic), ('Io', IO),
+                        ('ProcessMemoryLimit', ctypes.c_size_t), ('JobMemoryLimit', ctypes.c_size_t),
+                        ('PeakProcessMemoryUsed', ctypes.c_size_t), ('PeakJobMemoryUsed', ctypes.c_size_t)]
+
+        job = k32.CreateJobObjectW(None, None)
+        info = Ext()
+        info.Basic.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        k32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))
+        _job = job
+    h = k32.OpenProcess(0x0001 | 0x0100, False, proc.pid)  # TERMINATE | SET_QUOTA
+    if h:
+        k32.AssignProcessToJobObject(wintypes.HANDLE(_job), wintypes.HANDLE(h))
+        k32.CloseHandle(wintypes.HANDLE(h))
+
+
+def kill_leftovers():
+    """Stop processes left over from a previous run (recorded in PID_FILE)."""
+    try:
+        pids = [int(x) for x in open(PID_FILE).read().split()]
+    except (OSError, ValueError):
+        return
+    for pid in pids:
+        try:
+            if os.name == 'nt':
+                subprocess.run(['taskkill', '/F', '/T', '/PID', str(pid)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            else:
+                os.kill(pid, 15)
+        except OSError:
+            pass
+    try:
+        os.remove(PID_FILE)
+    except OSError:
+        pass
+    time.sleep(1)
+
+
 def main():
     args = sys.argv[1:]
     try:
@@ -105,7 +174,11 @@ def main():
     qemu = find_qemu()
     os.makedirs(LOG_DIR, exist_ok=True)
     if port_busy(IOC_PORT) or port_busy(IOC_PORT + 1):
-        die('Port %d or %d is busy - is the emulator already running?' % (IOC_PORT, IOC_PORT + 1))
+        print('Stopping a previous emulator instance...')
+        kill_leftovers()
+    if port_busy(IOC_PORT) or port_busy(IOC_PORT + 1):
+        die('Port %d or %d is used by another program. Close it (or the other emulator window) and retry.'
+            % (IOC_PORT, IOC_PORT + 1))
     vnc_port = free_port()
 
     flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
@@ -114,6 +187,7 @@ def main():
         ioc_cmd.append('--demo')
     ioc = subprocess.Popen(ioc_cmd, stdout=open(os.path.join(LOG_DIR, 'fake_ioc.log'), 'w'),
                            stderr=subprocess.STDOUT, creationflags=flags)
+    kill_with_parent(ioc)
 
     vm = os.path.join(HERE, 'vm')
     qemu_cmd = [
@@ -131,6 +205,9 @@ def main():
     print('Starting the virtual machine (QEMU)... the dashboard takes ~20-60 s to boot.')
     vmp = subprocess.Popen(qemu_cmd, stdout=open(os.path.join(LOG_DIR, 'qemu.log'), 'w'),
                            stderr=subprocess.STDOUT, creationflags=flags)
+    kill_with_parent(vmp)
+    with open(PID_FILE, 'w') as f:
+        f.write('%d %d\n' % (ioc.pid, vmp.pid))
     try:
         sys.path.insert(0, HERE)
         import dashboard
@@ -149,6 +226,10 @@ def main():
                 p.wait(5)
             except subprocess.TimeoutExpired:
                 p.kill()
+        try:
+            os.remove(PID_FILE)
+        except OSError:
+            pass
 
 
 if __name__ == '__main__':
