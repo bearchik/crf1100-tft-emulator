@@ -1,0 +1,10 @@
+# Firmware and extracted images: never commit (copyrighted, large)
+*.update
+*.ext4
+*.ext4.part
+fw/
+
+# Runtime
+logs/
+__pycache__/
+*.pyc

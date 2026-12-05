@@ -1,0 +1,7 @@
+* text=auto
+*.sh text eol=lf
+vm-src/init text eol=lf
+*.py text eol=lf
+*.bat text eol=crlf
+vm/* binary
+*.png binary

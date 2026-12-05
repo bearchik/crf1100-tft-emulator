@@ -1,0 +1,23 @@
+#!/bin/busybox sh
+# initramfs /init for the CRF1100 emulator VM.
+# Mounts the firmware rootfs (/dev/vda, read-only) under a tmpfs overlay,
+# installs crf-start.sh and switches to it.
+/bin/busybox --install -s /bin
+export PATH=/bin
+mkdir -p /proc /sys /dev /fw /rw /newroot
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+echo "[init] mounting firmware rootfs"
+for i in 1 2 3 4 5 6 7 8 9 10; do [ -b /dev/vda ] && break; sleep 1; done
+mount -t ext4 -o ro /dev/vda /fw || { echo "[init] cannot mount /dev/vda"; exec sh; }
+mount -t tmpfs -o size=256m rw /rw
+mkdir -p /rw/upper /rw/work
+mount -t overlay overlay -o lowerdir=/fw,upperdir=/rw/upper,workdir=/rw/work /newroot \
+  || { echo "[init] overlay failed"; exec sh; }
+cp /crf-start.sh /newroot/crf-start.sh
+chmod +x /newroot/crf-start.sh
+mount --move /proc /newroot/proc
+mount --move /sys /newroot/sys
+mount --move /dev /newroot/dev
+exec switch_root /newroot /bin/sh /crf-start.sh
